@@ -1,0 +1,53 @@
+{
+  "name": "@harambee-aid/connectors",
+  "version": "0.0.0",
+  "description": "Harambee connectors: KoboToolbox and CSV sources, and the Stellar Disbursement Platform client",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.8.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harambee-aid/connectors.git"
+  },
+  "bugs": "https://github.com/harambee-aid/connectors/issues",
+  "homepage": "https://github.com/harambee-aid/connectors#readme",
+  "keywords": [
+    "stellar",
+    "humanitarian",
+    "disbursement",
+    "cash-transfer",
+    "kobotoolbox"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
