@@ -51,6 +51,8 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@harambee-aid/core": "^0.1.0",
+    "csv-parse": "^7.0.3",
     "zod": "^4.6.7"
   }
 }
