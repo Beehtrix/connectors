@@ -1,0 +1,61 @@
+import { parseAmount, type Transfer } from '@harambee-aid/core';
+
+export interface InstructionOptions {
+  contact: 'PHONE_NUMBER' | 'EMAIL';
+  verification: boolean;
+}
+
+export class InstructionsError extends Error {
+  override name = 'InstructionsError';
+}
+
+// the platform caps both id columns at 64 characters
+const MAX_ID_LENGTH = 64;
+const encoder = new TextEncoder();
+
+function field(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+// builds the file the platform takes for a disbursement. the submission id goes
+// in both id columns: it is unique, and it comes back as external_payment_id on
+// each payment, which is how a payment is matched to its submission later
+export function buildInstructionsCsv(
+  transfers: readonly Transfer[],
+  opts: InstructionOptions,
+): string {
+  if (transfers.length === 0) throw new InstructionsError('there are no transfers to write');
+
+  const contactColumn = opts.contact === 'EMAIL' ? 'email' : 'phone';
+  const header = [contactColumn, 'id', 'amount', ...(opts.verification ? ['verification'] : []), 'paymentID'];
+  const lines = [header.join(',')];
+  const seen = new Set<string>();
+
+  for (const { beneficiary: b, amount } of transfers) {
+    const id = b.submissionId;
+    if (seen.has(id)) throw new InstructionsError(`submission ${id} appears twice`);
+    seen.add(id);
+    if (encoder.encode(id).length > MAX_ID_LENGTH) {
+      throw new InstructionsError(`submission id ${id} is longer than ${MAX_ID_LENGTH} characters`);
+    }
+
+    try {
+      if (parseAmount(amount) <= 0n) throw new RangeError('amount must be above zero');
+    } catch (err) {
+      throw new InstructionsError(`submission ${id}: ${(err as Error).message}`);
+    }
+
+    const contact = opts.contact === 'EMAIL' ? b.email : b.phone;
+    if (!contact) throw new InstructionsError(`submission ${id} has no ${contactColumn}`);
+
+    const cells = [contact, id, amount];
+    if (opts.verification) {
+      if (!b.verification) throw new InstructionsError(`submission ${id} has no verification value`);
+      cells.push(b.verification);
+    }
+    cells.push(id);
+    lines.push(cells.map(field).join(','));
+  }
+
+  return `${lines.join('\n')}\n`;
+}
