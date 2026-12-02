@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { KoboSource } from '../src/sources/kobo.js';
+import { SourceError } from '../src/sources/source.js';
+import type { Submission } from '@harambee-aid/core';
+
+const SERVER = 'https://kf.kobotoolbox.org';
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+async function collect(src: KoboSource): Promise<Submission[]> {
+  const out: Submission[] = [];
+  for await (const s of src.read()) out.push(s);
+  return out;
+}
+
+function make(fetchImpl: typeof fetch, extra: { pageSize?: number } = {}): KoboSource {
+  return new KoboSource({
+    server: SERVER,
+    assetUid: 'aAbC123',
+    token: 'secret-token',
+    fetchImpl,
+    ...extra,
+  });
+}
+
+describe('KoboSource', () => {
+  it('sends the token and asks for ordered json pages', async () => {
+    const calls: { url: string; headers: Headers }[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      calls.push({ url: String(input), headers: new Headers(init?.headers) });
+      return json({ count: 0, next: null, results: [] });
+    };
+    await collect(make(fetchImpl, { pageSize: 50 }));
+
+    const url = new URL(calls[0]!.url);
+    expect(url.pathname).toBe('/api/v2/assets/aAbC123/data/');
+    expect(url.searchParams.get('format')).toBe('json');
+    expect(url.searchParams.get('limit')).toBe('50');
+    expect(url.searchParams.get('sort')).toBe('{"_id":1}');
+    expect(calls[0]!.headers.get('authorization')).toBe('Token secret-token');
+  });
+
+  it('maps records and follows next across pages', async () => {
+    const page2 = `${SERVER}/api/v2/assets/aAbC123/data/?start=2&limit=2`;
+    const fetchImpl: typeof fetch = async (input) => {
+      if (String(input).includes('start=2')) {
+        return json({ next: null, results: [{ _id: 103, name: 'Chidi' }] });
+      }
+      return json({
+        next: page2,
+        results: [
+          { _id: 101, _submission_time: '2026-11-02T08:30:00', name: 'Amina' },
+          { _id: 102, _submission_time: '2026-11-02T09:10:00', name: 'Brian' },
+        ],
+      });
+    };
+    const rows = await collect(make(fetchImpl));
+
+    expect(rows.map((r) => r.id)).toEqual(['101', '102', '103']);
+    expect(rows[0]?.fields['name']).toBe('Amina');
+    expect(rows[0]?.submittedAt.toISOString()).toBe('2026-11-02T08:30:00.000Z');
+  });
+
+  it('refuses a next link on another host', async () => {
+    const fetchImpl: typeof fetch = async () =>
+      json({ next: 'https://evil.example/steal', results: [{ _id: 1 }] });
+    await expect(collect(make(fetchImpl))).rejects.toThrow(/different host/);
+  });
+
+  it('maps auth and missing asset errors without leaking the token', async () => {
+    const unauthorized: typeof fetch = async () => json({ detail: 'nope' }, 401);
+    const err = await collect(make(unauthorized)).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect((err as Error).message).toMatch(/rejected the api token/);
+    expect((err as Error).message).not.toContain('secret-token');
+
+    const missing: typeof fetch = async () => json({ detail: 'Not found.' }, 404);
+    await expect(collect(make(missing))).rejects.toThrow(/asset aAbC123 not found/);
+
+    const broken: typeof fetch = async () => json({}, 500);
+    await expect(collect(make(broken))).rejects.toThrow(/http 500/);
+  });
+
+  it('wraps network failures and bad payloads', async () => {
+    const down: typeof fetch = async () => {
+      throw new Error('ECONNRESET');
+    };
+    await expect(collect(make(down))).rejects.toThrow(/cannot reach kobo/);
+
+    const odd: typeof fetch = async () => json({ rows: [] });
+    await expect(collect(make(odd))).rejects.toThrow(/unexpected shape/);
+
+    const noId: typeof fetch = async () => json({ next: null, results: [{ name: 'x' }] });
+    await expect(collect(make(noId))).rejects.toThrow(/without an _id/);
+  });
+});
