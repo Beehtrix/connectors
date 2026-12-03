@@ -12,6 +12,9 @@ export interface KoboSourceOptions {
   fetchImpl?: typeof fetch;
 }
 
+// largest delay a timer accepts (signed 32-bit); AbortSignal.timeout rejects or clamps beyond it
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 const pageSchema = z.object({
   next: z.string().nullable().optional(),
   results: z.array(z.record(z.string(), z.unknown())),
@@ -34,7 +37,13 @@ export class KoboSource implements SubmissionSource {
     this.fields = opts.fields === undefined
       ? undefined
       : JSON.stringify([...new Set(['_id', '_submission_time', ...opts.fields])]);
-    this.timeoutMs = opts.timeoutMs ?? 30_000;
+    const timeoutMs = opts.timeoutMs ?? 30_000;
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS) {
+      throw new SourceError(
+        `kobo timeoutMs must be an integer between 1 and ${MAX_TIMEOUT_MS}, got ${String(timeoutMs)}`,
+      );
+    }
+    this.timeoutMs = timeoutMs;
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 

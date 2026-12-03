@@ -35,6 +35,17 @@ describe('KoboSource', () => {
       init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
     });
 
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648])(
+    'rejects timeoutMs %s with a SourceError at construction',
+    (timeoutMs) => {
+      expect(() => make(vi.fn() as unknown as typeof fetch, { timeoutMs })).toThrow(SourceError);
+    },
+  );
+
+  it('accepts the largest supported timeoutMs', () => {
+    expect(() => make(vi.fn() as unknown as typeof fetch, { timeoutMs: 2_147_483_647 })).not.toThrow();
+  });
+
   it('fails with a SourceError naming the server and the timeout when kobo never answers', async () => {
     const err = await collect(make(hangingFetch, { timeoutMs: 5 })).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(SourceError);
