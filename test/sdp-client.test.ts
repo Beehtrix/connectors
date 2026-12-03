@@ -102,13 +102,13 @@ describe('uploadInstructions', () => {
 
   it('passes the line errors the platform reports', async () => {
     const { sdp } = client(() =>
-      json({ error: 'could not process file', extras: { csv_errors: ['line 2: phone is empty'] } }, 400),
+      json({ error: 'could not parse csv file', extras: { 'line 2 - phone': 'invalid phone format. Correct format: +380445555555' } }, 400),
     );
     const err = (await sdp.uploadInstructions('d1', 'x').catch((e: unknown) => e)) as SdpError;
     expect(err).toBeInstanceOf(SdpError);
     expect(err.status).toBe(400);
-    expect(err.message).toBe('could not process file');
-    expect(err.extras).toEqual({ csv_errors: ['line 2: phone is empty'] });
+    expect(err.message).toBe('could not parse csv file');
+    expect(err.extras).toEqual({ 'line 2 - phone': 'invalid phone format. Correct format: +380445555555' });
   });
 });
 
