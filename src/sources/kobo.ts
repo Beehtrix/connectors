@@ -8,6 +8,7 @@ export interface KoboSourceOptions {
   token: string;
   pageSize?: number;
   fields?: string[];
+  timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
@@ -22,6 +23,7 @@ export class KoboSource implements SubmissionSource {
   private readonly token: string;
   private readonly pageSize: number;
   private readonly fields: string | undefined;
+  private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: KoboSourceOptions) {
@@ -32,6 +34,7 @@ export class KoboSource implements SubmissionSource {
     this.fields = opts.fields === undefined
       ? undefined
       : JSON.stringify([...new Set(['_id', '_submission_time', ...opts.fields])]);
+    this.timeoutMs = opts.timeoutMs ?? 30_000;
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 
@@ -74,12 +77,19 @@ export class KoboSource implements SubmissionSource {
       url = selected.toString();
     }
 
+    // one signal covers the headers and the body read
+    const signal = AbortSignal.timeout(this.timeoutMs);
+    const timedOut = (): SourceError =>
+      new SourceError(`kobo at ${this.origin} did not answer within ${this.timeoutMs} ms`);
+
     let res: Response;
     try {
       res = await this.fetchImpl(url, {
         headers: { Authorization: `Token ${this.token}`, Accept: 'application/json' },
+        signal,
       });
     } catch (err) {
+      if (signal.aborted) throw timedOut();
       throw new SourceError(`cannot reach kobo at ${this.origin}: ${(err as Error).message}`);
     }
 
@@ -94,6 +104,7 @@ export class KoboSource implements SubmissionSource {
     }
 
     const parsed = pageSchema.safeParse(await res.json().catch(() => null));
+    if (signal.aborted) throw timedOut();
     if (!parsed.success) {
       throw new SourceError('kobo returned a response in an unexpected shape');
     }

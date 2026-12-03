@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KoboSource } from '../src/sources/kobo.js';
 import { SourceError } from '../src/sources/source.js';
 import type { Submission } from '@harambee-aid/core';
@@ -18,7 +18,7 @@ async function collect(src: KoboSource): Promise<Submission[]> {
   return out;
 }
 
-function make(fetchImpl: typeof fetch, extra: { pageSize?: number; fields?: string[] } = {}): KoboSource {
+function make(fetchImpl: typeof fetch, extra: { pageSize?: number; fields?: string[]; timeoutMs?: number } = {}): KoboSource {
   return new KoboSource({
     server: SERVER,
     assetUid: 'aAbC123',
@@ -29,6 +29,43 @@ function make(fetchImpl: typeof fetch, extra: { pageSize?: number; fields?: stri
 }
 
 describe('KoboSource', () => {
+  // never answers; only ends when the caller's signal aborts, like a hung server
+  const hangingFetch: typeof fetch = (_input, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    });
+
+  it('fails with a SourceError naming the server and the timeout when kobo never answers', async () => {
+    const err = await collect(make(hangingFetch, { timeoutMs: 5 })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect((err as Error).message).toContain(SERVER);
+    expect((err as Error).message).toContain('5 ms');
+  }, 500);
+
+  it('reports a timeout that fires while the body is being read', async () => {
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      const body = new ReadableStream({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+        },
+      });
+      return new Response(body, { status: 200 });
+    };
+    const err = await collect(make(fetchImpl, { timeoutMs: 5 })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect((err as Error).message).toContain('did not answer within 5 ms');
+  }, 500);
+
+  it('passes a 30 second timeout signal by default', async () => {
+    const spy = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      await collect(make(async () => json({ next: null, results: [] })));
+      expect(spy).toHaveBeenCalledWith(30_000);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('sends a JSON field selection with required metadata on every page', async () => {
     const calls: URL[] = [];
     const fields = ['group/question', '_id', 'label', 'label'];
