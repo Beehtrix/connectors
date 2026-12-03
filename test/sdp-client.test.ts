@@ -134,7 +134,7 @@ describe('listPayments', () => {
     expect(q.get('status')).toBe('SUCCESS');
     expect(q.get('type')).toBe('DISBURSEMENT');
     expect(q.get('page_limit')).toBe('2');
-    expect(q.get('created_at_after')).toBe('2026-11-01T00:00:00.000Z');
+    expect(q.get('created_at_after')).toBe('2026-11-01');
   });
 
   it('maps the fields we care about', async () => {

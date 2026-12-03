@@ -129,7 +129,8 @@ export class SdpClient {
     first.searchParams.set('page_limit', String(query.pageSize ?? 100));
     if (query.status) first.searchParams.set('status', query.status);
     if (query.type) first.searchParams.set('type', query.type);
-    if (query.createdAfter) first.searchParams.set('created_at_after', query.createdAfter.toISOString());
+    // the platform only accepts a calendar date here and rejects a full timestamp
+    if (query.createdAfter) first.searchParams.set('created_at_after', query.createdAfter.toISOString().slice(0, 10));
 
     let next: URL | undefined = first;
     while (next) {
