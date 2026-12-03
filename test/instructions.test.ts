@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildInstructionsCsv,
   InstructionsError,
+  MAX_PAYMENTS,
   type InstructionOptions,
 } from '../src/sdp/instructions.js';
 
@@ -98,5 +99,18 @@ describe('buildInstructionsCsv problems', () => {
 
   it('throws its own error type', () => {
     expect(() => buildInstructionsCsv([], phoneRules)).toThrow(InstructionsError);
+  });
+
+  it('accepts the most the platform takes and refuses one more', () => {
+    const many = (n: number): Transfer[] =>
+      Array.from({ length: n }, (_, i) => ({
+        beneficiary: { submissionId: String(i + 1), phone: '+254712345678', verification: '1990-04-12' },
+        amount: '1.00',
+      }));
+
+    expect(buildInstructionsCsv(many(MAX_PAYMENTS), phoneRules).split('\n')).toHaveLength(MAX_PAYMENTS + 2);
+    expect(() => buildInstructionsCsv(many(MAX_PAYMENTS + 1), phoneRules)).toThrow(
+      /at most 10000 payments in one disbursement and this batch has 10001/,
+    );
   });
 });

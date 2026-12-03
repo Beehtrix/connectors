@@ -11,6 +11,8 @@ export class InstructionsError extends Error {
 
 // the platform caps both id columns at 64 characters
 const MAX_ID_LENGTH = 64;
+// and one disbursement at 10,000 payments (MaxInstructionsPerDisbursement)
+export const MAX_PAYMENTS = 10_000;
 const encoder = new TextEncoder();
 
 function field(value: string): string {
@@ -25,6 +27,11 @@ export function buildInstructionsCsv(
   opts: InstructionOptions,
 ): string {
   if (transfers.length === 0) throw new InstructionsError('there are no transfers to write');
+  if (transfers.length > MAX_PAYMENTS) {
+    throw new InstructionsError(
+      `the platform takes at most ${MAX_PAYMENTS} payments in one disbursement and this batch has ${transfers.length}`,
+    );
+  }
 
   const contactColumn = opts.contact === 'EMAIL' ? 'email' : 'phone';
   const header = [contactColumn, 'id', 'amount', ...(opts.verification ? ['verification'] : []), 'paymentID'];
