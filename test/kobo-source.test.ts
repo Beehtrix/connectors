@@ -18,7 +18,10 @@ async function collect(src: KoboSource): Promise<Submission[]> {
   return out;
 }
 
-function make(fetchImpl: typeof fetch, extra: { pageSize?: number; fields?: string[] } = {}): KoboSource {
+function make(
+  fetchImpl: typeof fetch,
+  extra: { pageSize?: number; fields?: string[]; maxPages?: number } = {},
+): KoboSource {
   return new KoboSource({
     server: SERVER,
     assetUid: 'aAbC123',
@@ -150,5 +153,77 @@ describe('KoboSource', () => {
 
     const noId: typeof fetch = async () => json({ next: null, results: [{ name: 'x' }] });
     await expect(collect(make(noId))).rejects.toThrow(/without an _id/);
+  });
+
+  it('stops with a SourceError when pagination repeats a link', async () => {
+    const page2 = `${SERVER}/api/v2/assets/aAbC123/data/?start=1&limit=1`;
+    let calls = 0;
+    const fetchImpl: typeof fetch = async () => {
+      calls++;
+      if (calls > 5) return json({ next: null, results: [] });
+      return json({ next: page2, results: [{ _id: calls }] });
+    };
+
+    const err = await collect(make(fetchImpl, { pageSize: 1 })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect((err as Error).message).toMatch(/already requested/);
+    expect(calls).toBe(2);
+  });
+
+  it('detects a pagination cycle back to the first page even with fields selected', async () => {
+    const firstPage = `${SERVER}/api/v2/assets/aAbC123/data/?format=json&limit=1&sort=%7B%22_id%22%3A1%7D`;
+    const page2 = `${SERVER}/api/v2/assets/aAbC123/data/?start=1&limit=1`;
+    let calls = 0;
+    const fetchImpl: typeof fetch = async () => {
+      calls++;
+      if (calls > 5) return json({ next: null, results: [] });
+      const next = calls % 2 === 1 ? page2 : firstPage;
+      return json({ next, results: [{ _id: calls }] });
+    };
+
+    const err = await collect(make(fetchImpl, { pageSize: 1, fields: ['label'] })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect((err as Error).message).toMatch(/already requested/);
+    expect(calls).toBe(2);
+  });
+
+  it('stops a runaway pagination sequence when maxPages is exceeded', async () => {
+    let calls = 0;
+    const fetchImpl: typeof fetch = async () => {
+      calls++;
+      if (calls > 5) return json({ next: null, results: [] });
+      return json({
+        next: `${SERVER}/api/v2/assets/aAbC123/data/?start=${calls}&limit=1`,
+        results: [{ _id: calls }],
+      });
+    };
+
+    const err = await collect(make(fetchImpl, { pageSize: 1, maxPages: 2 })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect((err as Error).message).toMatch(/exceeded.*2 pages/);
+    expect(calls).toBe(2);
+  });
+
+  it('reads all pages when the total page count equals maxPages', async () => {
+    let calls = 0;
+    const fetchImpl: typeof fetch = async () => {
+      calls++;
+      return json({
+        next: calls < 2 ? `${SERVER}/api/v2/assets/aAbC123/data/?start=${calls}&limit=1` : null,
+        results: [{ _id: calls }],
+      });
+    };
+
+    const rows = await collect(make(fetchImpl, { pageSize: 1, maxPages: 2 }));
+    expect(rows.map((r) => r.id)).toEqual(['1', '2']);
+    expect(calls).toBe(2);
+  });
+
+  it('rejects non-positive or non-integer maxPages values', () => {
+    const noop: typeof fetch = async () => json({ next: null, results: [] });
+    expect(() => make(noop, { maxPages: 0 })).toThrow(SourceError);
+    expect(() => make(noop, { maxPages: -1 })).toThrow(SourceError);
+    expect(() => make(noop, { maxPages: 1.5 })).toThrow(SourceError);
+    expect(() => make(noop, { maxPages: Number.NaN })).toThrow(SourceError);
   });
 });
