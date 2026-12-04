@@ -41,6 +41,17 @@ async function detectDelimiter(path: string): Promise<string> {
   return choose();
 }
 
+// Without this, csv-parse silently keeps the last value of a repeated header.
+function rejectRepeatedColumns(header: string[]): string[] {
+  const names = new Set<string>();
+  for (const column of header) {
+    const key = column.trim().toLowerCase();
+    if (names.has(key)) throw new SourceError(`csv has a repeated column "${column.trim()}"`);
+    names.add(key);
+  }
+  return header;
+}
+
 export class CsvSource implements SubmissionSource {
   private readonly path: string;
   private readonly idColumn: string;
@@ -63,7 +74,7 @@ export class CsvSource implements SubmissionSource {
     const delimiter = this.delimiter === 'auto' ? await detectDelimiter(this.path) : this.delimiter;
     const parser = createReadStream(this.path).pipe(
       parse({
-        columns: true,
+        columns: rejectRepeatedColumns,
         bom: true,
         trim: true,
         skip_empty_lines: true,
