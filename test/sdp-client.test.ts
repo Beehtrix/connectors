@@ -211,3 +211,58 @@ describe('staging only', () => {
     expect(methods.filter((m) => /^(start|approve|pause|resume|release|cancel|pay)/i.test(m))).toEqual([]);
   });
 });
+
+describe('health', () => {
+  it('returns the version from GET /health (no auth required)', async () => {
+    const { sdp, calls } = client(() => json({ version: '7.1.0', status: 'pass' }));
+    const h = await sdp.health();
+    expect(h.version).toBe('7.1.0');
+    expect(calls[0]!.url.pathname).toBe('/health');
+    expect(calls[0]!.headers.get('authorization')).toBeNull();
+  });
+
+  it('throws an SdpError naming the address when unreachable', async () => {
+    const { sdp } = client(() => { throw new Error('ECONNREFUSED'); });
+    const err = (await sdp.health().catch((e: unknown) => e)) as SdpError;
+    expect(err).toBeInstanceOf(SdpError);
+    expect(err.message).toMatch(/cannot reach the SDP/);
+    expect(err.message).toContain(BASE);
+  });
+
+  it('throws when the response is not ok', async () => {
+    const { sdp } = client(() => new Response('', { status: 503 }));
+    await expect(sdp.health()).rejects.toThrow(/http 503/);
+  });
+});
+
+describe('getPayment', () => {
+  it('fetches a single payment by id', async () => {
+    const { sdp, calls } = client(() =>
+      json({
+        id: 'p1',
+        status: 'SUCCESS',
+        amount: '10.00',
+        external_payment_id: 'sub-p1',
+        disbursement: { id: 'd1', name: 'Nov' },
+        stellar_transaction_id: 'txhash',
+      }),
+    );
+    const p = await sdp.getPayment('p1');
+    expect(p).toEqual({
+      id: 'p1',
+      status: 'SUCCESS',
+      amount: '10.00',
+      externalPaymentId: 'sub-p1',
+      disbursementId: 'd1',
+      stellarTransactionId: 'txhash',
+    });
+    expect(calls[0]!.url.pathname).toBe('/payments/p1');
+  });
+
+  it('throws SdpError with status 404 when not found', async () => {
+    const { sdp } = client(() => json({ error: 'Not found' }, 404));
+    const err = (await sdp.getPayment('nope').catch((e: unknown) => e)) as SdpError;
+    expect(err).toBeInstanceOf(SdpError);
+    expect(err.status).toBe(404);
+  });
+});
