@@ -15,10 +15,16 @@ export interface OdkCentralSourceOptions {
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
+const submissionSchema = z.looseObject({
+  __id: z.string(),
+  __system: z.looseObject({ submissionDate: z.unknown().optional() }).optional(),
+});
+const sessionSchema = z.object({ token: z.string().min(1) });
+
 // ODK Central OData response with @odata.nextLink for pagination
 const pageSchema = z.object({
   '@odata.nextLink': z.string().optional(),
-  value: z.array(z.record(z.string(), z.unknown())),
+  value: z.array(submissionSchema),
 });
 
 // ODK Central uses __id as the submission identifier and __system/submissionDate as the timestamp
@@ -65,11 +71,8 @@ export class OdkCentralSource implements SubmissionSource {
     while (url) {
       const page = await this.fetchPage(url);
       for (const record of page.value) {
-        const rawId = record['__id'];
-        if (typeof rawId !== 'string') {
-          throw new SourceError('odk returned a submission without an __id');
-        }
-        const submissionDate = record['__system']?.['submissionDate'];
+        const rawId = record.__id;
+        const submissionDate = record.__system?.submissionDate;
         yield {
           id: rawId,
           submittedAt: parseSubmissionTime(submissionDate, now),
@@ -106,8 +109,12 @@ export class OdkCentralSource implements SubmissionSource {
       throw new SourceError(`odk authentication failed (http ${res.status})`);
     }
 
-    const data = await res.json();
-    this.sessionToken = data.token;
+    const data = sessionSchema.safeParse(await res.json().catch(() => null));
+    if (signal.aborted) {
+      throw new SourceError(`odk at ${this.origin} did not answer within ${this.timeoutMs} ms`);
+    }
+    if (!data.success) throw new SourceError('odk authentication returned a response in an unexpected shape');
+    this.sessionToken = data.data.token;
   }
 
   private async fetchPage(url: string): Promise<z.infer<typeof pageSchema>> {
