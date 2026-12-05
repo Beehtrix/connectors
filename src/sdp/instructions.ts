@@ -14,6 +14,10 @@ const MAX_ID_LENGTH = 64;
 // and one disbursement at 10,000 payments (MaxInstructionsPerDisbursement)
 export const MAX_PAYMENTS = 10_000;
 const encoder = new TextEncoder();
+// what Go's strings.TrimSpace removes (unicode.IsSpace). JS trim() differs: it
+// also strips U+FEFF and keeps U+0085, so it is not used here
+const PLATFORM_SPACE = '\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+const EDGE_SPACE = new RegExp(`^[${PLATFORM_SPACE}]|[${PLATFORM_SPACE}]$`);
 
 function field(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
@@ -40,6 +44,13 @@ export function buildInstructionsCsv(
 
   for (const { beneficiary: b, amount } of transfers) {
     const id = b.submissionId;
+    // the platform trims both id columns, so an id with space at either end
+    // would come back different and never match its payment
+    if (EDGE_SPACE.test(id)) {
+      throw new InstructionsError(
+        `submission id ${JSON.stringify(id)} has whitespace at its start or end, which the platform would trim`,
+      );
+    }
     if (seen.has(id)) throw new InstructionsError(`submission ${id} appears twice`);
     seen.add(id);
     if (encoder.encode(id).length > MAX_ID_LENGTH) {

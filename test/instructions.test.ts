@@ -85,6 +85,19 @@ describe('buildInstructionsCsv problems', () => {
     expect(() => buildInstructionsCsv([transfer('x'.repeat(64))], phoneRules)).not.toThrow();
   });
 
+  it('refuses ids the platform would change by trimming', () => {
+    fails([transfer(' 7')], /submission id " 7" has whitespace/);
+    fails([transfer('7 ')], /submission id "7 " has whitespace/);
+    fails([transfer('\t7')], /submission id "\\t7" has whitespace/);
+    fails([transfer('7\t')], /submission id "7\\t" has whitespace/);
+    fails([transfer('7\u00a0')], /has whitespace/);
+  });
+
+  it('accepts ids with space inside and characters the platform does not trim', () => {
+    expect(() => buildInstructionsCsv([transfer('7 8')], phoneRules)).not.toThrow();
+    expect(() => buildInstructionsCsv([transfer('\ufeff7')], phoneRules)).not.toThrow();
+  });
+
   it('refuses a missing contact or verification value', () => {
     fails([transfer('1', { phone: '' })], /no phone/);
     fails([transfer('1', { verification: '' })], /no verification/);

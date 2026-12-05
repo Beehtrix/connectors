@@ -20,6 +20,7 @@ Needs Node 22 or newer. The package is ESM only.
 
 | Export | What it does |
 |---|---|
+| `ArraySource` | Serves submissions from an array in memory, with no file or server |
 | `CsvSource` | Reads submissions from a CSV file, such as a KoboToolbox export |
 | `KoboSource` | Reads submissions from the KoboToolbox API, page by page |
 | `KoboWriteback` | Marks submissions Approved, Not Approved or On Hold in Kobo |
@@ -63,6 +64,22 @@ for await (const p of sdp.listPayments({ type: 'DISBURSEMENT' })) {
 }
 ```
 
+## Try it without a file or a server
+
+`ArraySource` serves submissions from an array. It can be read more than once, so it is handy for
+trying the pipeline or writing a test.
+
+```ts
+import { ArraySource } from '@harambee-aid/connectors';
+
+const source = new ArraySource([
+  { id: 'example-1', submittedAt: new Date('2026-01-01T00:00:00Z'), fields: { name: 'Example One', members: '3' } },
+  { id: 'example-2', submittedAt: new Date('2026-01-02T00:00:00Z'), fields: { name: 'Example Two', members: '5' } },
+]);
+
+for await (const s of source.read()) console.log(s.id);
+```
+
 ## Staging, never paying
 
 `SdpClient` has no method to start, pause or approve a disbursement, and a test keeps it
@@ -98,6 +115,15 @@ the writer checks that before anything is uploaded.
   goes to another host.
 - Repeat groups come through as arrays and are read with `core`'s field mapping, for
   example `members[0]/name`.
+
+Use the base URL shown in your browser when you sign in to KoboToolbox as `server`.
+For the public instances, use [Global](https://kf.kobotoolbox.org/) or
+[European Union](https://eu.kobotoolbox.org/). For a self-hosted instance, use the base
+URL supplied by your organization.
+
+On that same server, open your profile menu, then **Account Settings → Security**,
+and copy your API key into the `token` option. Use the token from the selected
+server. See the [KoboToolbox API guide](https://support.kobotoolbox.org/api.html).
 
 **KoboWriteback**
 - Kobo only lets a client set the validation status, so that is all this does. It never

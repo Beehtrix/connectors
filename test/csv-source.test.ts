@@ -103,4 +103,18 @@ describe('CsvSource', () => {
     const src = new CsvSource({ path: join(dir, 'missing.csv') });
     await expect(collect(src)).rejects.toThrow(SourceError);
   });
+
+  it('fails on a repeated column and names it', async () => {
+    const p = file('_id,name,name\n1,Amina,Brian\n');
+    const err = await collect(new CsvSource({ path: p })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect((err as Error).message).toMatch(/repeated column "name"/);
+  });
+
+  it('fails on a repeated column that differs only in case or spaces', async () => {
+    const p = file('_id,Name, name \n1,Amina,Brian\n');
+    const err = await collect(new CsvSource({ path: p })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect((err as Error).message).toMatch(/repeated column "name"/);
+  });
 });
