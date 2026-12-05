@@ -1,6 +1,6 @@
 {
   "name": "@harambee-aid/connectors",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Harambee connectors: KoboToolbox and CSV sources, and the Stellar Disbursement Platform client",
   "license": "Apache-2.0",
   "type": "module",
@@ -51,7 +51,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@harambee-aid/core": "^0.1.0",
+    "@harambee-aid/core": "^0.2.0",
     "csv-parse": "^7.0.3",
     "zod": "^4.6.7"
   }
