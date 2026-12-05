@@ -25,7 +25,7 @@ Needs Node 22 or newer. The package is ESM only.
 | `KoboSource` | Reads submissions from the KoboToolbox API, page by page |
 | `KoboWriteback` | Marks submissions Approved, Not Approved or On Hold in Kobo |
 | `buildInstructionsCsv` | Turns transfers from `core` into the file the SDP expects |
-| `SdpClient` | Creates a disbursement, uploads the file, lists payments |
+| `SdpClient` | Creates a disbursement, uploads the file, lists payments and receivers |
 
 ## Example
 
@@ -61,6 +61,11 @@ await sdp.uploadInstructions(disbursement.id, csv);
 // the disbursement is now READY. Someone with approval rights starts it in the SDP.
 for await (const p of sdp.listPayments({ type: 'DISBURSEMENT' })) {
   console.log(p.externalPaymentId, p.status);
+}
+
+// check how many receivers have registered their wallets
+for await (const r of sdp.listDisbursementReceivers(disbursement.id)) {
+  console.log(r.id, r.walletStatus);
 }
 ```
 
