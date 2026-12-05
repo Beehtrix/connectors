@@ -117,4 +117,12 @@ describe('CsvSource', () => {
     expect(err).toBeInstanceOf(SourceError);
     expect((err as Error).message).toMatch(/repeated column "name"/);
   });
+
+  it('reads CSV with Windows line endings (CRLF)', async () => {
+    const p = file('_id,name\r\nsynthetic-1,Amina Okoye\r\nsynthetic-2,Brian Okoye\r\n');
+    const rows = await collect(new CsvSource({ path: p }));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ id: 'synthetic-1', fields: { name: 'Amina Okoye' } });
+    expect(rows[1]).toMatchObject({ id: 'synthetic-2', fields: { name: 'Brian Okoye' } });
+  });
 });

@@ -266,3 +266,33 @@ describe('getPayment', () => {
     expect(err.status).toBe(404);
   });
 });
+
+describe('listDisbursementReceivers', () => {
+  it('fetches receivers with pagination', async () => {
+    const { sdp, calls } = client(({ url }) => {
+      if (url.searchParams.get('page') === '2') {
+        return json({ pagination: {}, data: [{ id: 'r3', wallet_status: 'REGISTERED' }] });
+      }
+      return json({
+        pagination: { next: '/disbursements/d1/receivers?page=2&page_limit=100' },
+        data: [
+          { id: 'r1', wallet_status: 'NOT_REGISTERED' },
+          { id: 'r2', wallet_status: 'REGISTERED' },
+        ],
+      });
+    });
+
+    const receivers = [];
+    for await (const r of sdp.listDisbursementReceivers('d1')) {
+      receivers.push(r);
+    }
+
+    expect(receivers).toEqual([
+      { id: 'r1', walletStatus: 'NOT_REGISTERED' },
+      { id: 'r2', walletStatus: 'REGISTERED' },
+      { id: 'r3', walletStatus: 'REGISTERED' },
+    ]);
+    expect(calls[0]!.url.pathname).toBe('/disbursements/d1/receivers');
+    expect(calls).toHaveLength(2);
+  });
+});

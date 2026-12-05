@@ -31,6 +31,11 @@ export interface SdpPayment {
   stellarTransactionId?: string;
 }
 
+export interface DisbursementReceiver {
+  id: string;
+  walletStatus: string;
+}
+
 export interface SdpHealth {
   version: string;
 }
@@ -67,6 +72,11 @@ const paymentSchema = z.object({
   external_payment_id: z.string().optional(),
   stellar_transaction_id: z.string().optional(),
   disbursement: z.object({ id: z.string() }).optional(),
+});
+
+const receiverSchema = z.object({
+  id: z.string().min(1),
+  wallet_status: z.string(),
 });
 
 const pageSchema = z.object({
@@ -184,6 +194,21 @@ export class SdpClient {
         if (p.stellar_transaction_id) payment.stellarTransactionId = p.stellar_transaction_id;
         if (p.disbursement) payment.disbursementId = p.disbursement.id;
         yield payment;
+      }
+      next = page.pagination.next ? this.follow(page.pagination.next) : undefined;
+    }
+  }
+
+  async *listDisbursementReceivers(id: string): AsyncIterable<DisbursementReceiver> {
+    const first = this.url(`disbursements/${encodeURIComponent(id)}/receivers`);
+    first.searchParams.set('page_limit', '100');
+
+    let next: URL | undefined = first;
+    while (next) {
+      const page: z.infer<typeof pageSchema> = this.parse(pageSchema, await this.send(next));
+      for (const item of page.data) {
+        const r = this.parse(receiverSchema, item);
+        yield { id: r.id, walletStatus: r.wallet_status };
       }
       next = page.pagination.next ? this.follow(page.pagination.next) : undefined;
     }
