@@ -23,6 +23,7 @@ Needs Node 22 or newer. The package is ESM only.
 | `ArraySource` | Serves submissions from an array in memory, with no file or server |
 | `CsvSource` | Reads submissions from a CSV file, such as a KoboToolbox export |
 | `KoboSource` | Reads submissions from the KoboToolbox API, page by page |
+| `OdkCentralSource` | Reads submissions from ODK Central via the OData endpoint |
 | `KoboWriteback` | Marks submissions Approved, Not Approved or On Hold in Kobo |
 | `buildInstructionsCsv` | Turns transfers from `core` into the file the SDP expects |
 | `SdpClient` | Creates a disbursement, uploads the file, lists payments and receivers |
@@ -81,6 +82,24 @@ const source = new ArraySource([
   { id: 'example-1', submittedAt: new Date('2026-01-01T00:00:00Z'), fields: { name: 'Example One', members: '3' } },
   { id: 'example-2', submittedAt: new Date('2026-01-02T00:00:00Z'), fields: { name: 'Example Two', members: '5' } },
 ]);
+
+for await (const s of source.read()) console.log(s.id);
+```
+
+## ODK Central
+
+`OdkCentralSource` reads submissions from ODK Central's OData endpoint:
+
+```ts
+import { OdkCentralSource } from '@harambee-aid/connectors';
+
+const source = new OdkCentralSource({
+  server: 'https://central.example.org',
+  projectId: '1',
+  formId: 'registration',
+  email: 'user@example.org',
+  password: process.env.ODK_PASSWORD,
+});
 
 for await (const s of source.read()) console.log(s.id);
 ```
