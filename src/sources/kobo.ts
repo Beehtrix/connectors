@@ -2,11 +2,14 @@ import { z } from 'zod';
 import type { Submission } from '@harambee-aid/core';
 import { SourceError, parseSubmissionTime, type SubmissionSource } from './source.js';
 
+const DEFAULT_MAX_PAGES = 10_000;
+
 export interface KoboSourceOptions {
   server: string;
   assetUid: string;
   token: string;
   pageSize?: number;
+  maxPages?: number;
   fields?: string[];
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
@@ -25,6 +28,7 @@ export class KoboSource implements SubmissionSource {
   private readonly assetUid: string;
   private readonly token: string;
   private readonly pageSize: number;
+  private readonly maxPages: number;
   private readonly fields: string | undefined;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
@@ -34,6 +38,11 @@ export class KoboSource implements SubmissionSource {
     this.assetUid = opts.assetUid;
     this.token = opts.token;
     this.pageSize = opts.pageSize ?? 500;
+    const maxPages = opts.maxPages ?? DEFAULT_MAX_PAGES;
+    if (!Number.isInteger(maxPages) || maxPages < 1) {
+      throw new SourceError('kobo maxPages must be a positive integer');
+    }
+    this.maxPages = maxPages;
     this.fields = opts.fields === undefined
       ? undefined
       : JSON.stringify([...new Set(['_id', '_submission_time', ...opts.fields])]);
@@ -54,9 +63,21 @@ export class KoboSource implements SubmissionSource {
     first.searchParams.set('sort', '{"_id":1}');
 
     const now = new Date();
+    const seen = new Set<string>();
+    let pages = 0;
     let url: string | null = first.toString();
     while (url) {
-      const page = await this.fetchPage(url);
+      const requestUrl = this.preparePageUrl(url);
+      if (seen.has(requestUrl)) {
+        throw new SourceError('kobo pagination repeated a link that was already requested, refusing to follow it');
+      }
+      if (pages >= this.maxPages) {
+        throw new SourceError(`kobo pagination exceeded the limit of ${this.maxPages} pages`);
+      }
+      seen.add(requestUrl);
+      pages += 1;
+
+      const page = await this.fetchPage(requestUrl);
       for (const record of page.results) {
         const rawId = record['_id'];
         if (typeof rawId !== 'number' && typeof rawId !== 'string') {
@@ -72,20 +93,22 @@ export class KoboSource implements SubmissionSource {
     }
   }
 
-  private async fetchPage(url: string): Promise<z.infer<typeof pageSchema>> {
+  private preparePageUrl(url: string): string {
     // the token only ever goes to the server we were configured with
-    if (new URL(url).origin !== this.origin) {
+    const parsed = new URL(url);
+    if (parsed.origin !== this.origin) {
       throw new SourceError('kobo pagination pointed at a different host, refusing to follow it');
     }
 
     // Kobo expects a JSON list. Apply it here so pagination links cannot
     // silently drop the caller's selection or the metadata needed to map rows.
     if (this.fields !== undefined) {
-      const selected = new URL(url);
-      selected.searchParams.set('fields', this.fields);
-      url = selected.toString();
+      parsed.searchParams.set('fields', this.fields);
     }
+    return parsed.toString();
+  }
 
+  private async fetchPage(url: string): Promise<z.infer<typeof pageSchema>> {
     // one signal covers the headers and the body read
     const signal = AbortSignal.timeout(this.timeoutMs);
     const timedOut = (): SourceError =>
