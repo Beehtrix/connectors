@@ -116,11 +116,14 @@ const source = new CommCareSource({
   server: 'https://www.commcarehq.org',
   domain: 'my-project',
   appId: 'abc123',
+  username: 'user@example.org',
   apiKey: process.env.COMMCARE_API_KEY,
 });
 
 for await (const s of source.read()) console.log(s.id);
 ```
+
+The CommCare source is tested against responses based on the documented API, not a live server.
 
 ## Staging, never paying
 

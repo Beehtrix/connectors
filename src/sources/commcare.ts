@@ -6,6 +6,7 @@ export interface CommCareSourceOptions {
   server: string;
   domain: string;
   appId: string;
+  username: string;
   apiKey: string;
   pageSize?: number;
   timeoutMs?: number;
@@ -22,21 +23,41 @@ const pageSchema = z.object({
   objects: z.array(z.record(z.string(), z.unknown())),
 });
 
-// CommCare uses 'id' as the submission identifier and 'received_on' as the timestamp
-// Nested form answers come through with / separated paths (e.g., form/household/name)
+function flattenFields(record: Record<string, unknown>): Record<string, unknown> {
+  const fields: Record<string, unknown> = Object.assign(Object.create(null), record);
+  function visit(value: unknown, path: string): void {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return;
+    for (const [key, child] of Object.entries(value)) {
+      const childPath = `${path}/${key}`;
+      if (!Object.hasOwn(fields, childPath)) fields[childPath] = child;
+      visit(child, childPath);
+    }
+  }
+  for (const [key, value] of Object.entries(record)) visit(value, key);
+  return fields;
+}
+
 export class CommCareSource implements SubmissionSource {
   private readonly origin: string;
   private readonly domain: string;
   private readonly appId: string;
+  private readonly username: string;
   private readonly apiKey: string;
   private readonly pageSize: number;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: CommCareSourceOptions) {
-    this.origin = new URL(opts.server).origin;
+    const server = new URL(opts.server);
+    if (server.protocol !== 'https:' && !(server.protocol === 'http:' &&
+      (server.hostname === 'localhost' || server.hostname.endsWith('.localhost') ||
+        server.hostname === '127.0.0.1' || server.hostname === '[::1]'))) {
+      throw new SourceError('commcare requires HTTPS except on localhost');
+    }
+    this.origin = server.origin;
     this.domain = opts.domain;
     this.appId = opts.appId;
+    this.username = opts.username;
     this.apiKey = opts.apiKey;
     this.pageSize = opts.pageSize ?? 100;
     const timeoutMs = opts.timeoutMs ?? 30_000;
@@ -51,15 +72,20 @@ export class CommCareSource implements SubmissionSource {
 
   async *read(): AsyncIterable<Submission> {
     const first = new URL(
-      `/a/${encodeURIComponent(this.domain)}/api/v0.5/form/`,
+      `/a/${encodeURIComponent(this.domain)}/api/form/v1/`,
       this.origin,
     );
     first.searchParams.set('limit', String(this.pageSize));
     first.searchParams.set('app_id', this.appId);
 
     const now = new Date();
+    const seen = new Set<string>();
     let url: string | null = first.toString();
     while (url) {
+      if (seen.has(url) || seen.size >= 10_000) {
+        throw new SourceError('commcare pagination repeated a link or exceeded 10000 pages');
+      }
+      seen.add(url);
       const page = await this.fetchPage(url);
       for (const record of page.objects) {
         const rawId = record['id'];
@@ -69,10 +95,10 @@ export class CommCareSource implements SubmissionSource {
         yield {
           id: rawId,
           submittedAt: parseSubmissionTime(record['received_on'], now),
-          fields: record,
+          fields: flattenFields(record),
         };
       }
-      url = page.meta.next ?? null;
+      url = page.meta.next ? new URL(page.meta.next, url).toString() : null;
     }
   }
 
@@ -89,9 +115,10 @@ export class CommCareSource implements SubmissionSource {
     try {
       res = await this.fetchImpl(url, {
         headers: { 
-          Authorization: `ApiKey ${this.apiKey}`, 
+          Authorization: `ApiKey ${this.username}:${this.apiKey}`,
           Accept: 'application/json',
         },
+        redirect: 'manual',
         signal,
       });
     } catch (err) {
