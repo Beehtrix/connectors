@@ -24,6 +24,7 @@ Needs Node 22 or newer. The package is ESM only.
 | `CsvSource` | Reads submissions from a CSV file, such as a KoboToolbox export |
 | `KoboSource` | Reads submissions from the KoboToolbox API, page by page |
 | `OdkCentralSource` | Reads submissions from ODK Central via the OData endpoint |
+| `CommCareSource` | Reads submissions from CommCare HQ via the REST API |
 | `KoboWriteback` | Marks submissions Approved, Not Approved or On Hold in Kobo |
 | `buildInstructionsCsv` | Turns transfers from `core` into the file the SDP expects |
 | `SdpClient` | Creates a disbursement, uploads the file, lists payments and receivers |
@@ -99,6 +100,23 @@ const source = new OdkCentralSource({
   formId: 'registration',
   email: 'user@example.org',
   password: process.env.ODK_PASSWORD,
+});
+
+for await (const s of source.read()) console.log(s.id);
+```
+
+## CommCare
+
+`CommCareSource` reads submissions from CommCare HQ's API:
+
+```ts
+import { CommCareSource } from '@harambee-aid/connectors';
+
+const source = new CommCareSource({
+  server: 'https://www.commcarehq.org',
+  domain: 'my-project',
+  appId: 'abc123',
+  apiKey: process.env.COMMCARE_API_KEY,
 });
 
 for await (const s of source.read()) console.log(s.id);
