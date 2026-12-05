@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Submission } from '@harambee-aid/core';
 import { SourceError, parseSubmissionTime, type SubmissionSource } from './source.js';
+import { flattenFields, secureSourceOrigin } from './remote.js';
 
 export interface OdkCentralSourceOptions {
   server: string;
@@ -41,7 +42,7 @@ export class OdkCentralSource implements SubmissionSource {
   private sessionToken: string | null = null;
 
   constructor(opts: OdkCentralSourceOptions) {
-    this.origin = new URL(opts.server).origin;
+    this.origin = secureSourceOrigin(opts.server, 'odk');
     this.projectId = opts.projectId;
     this.formId = opts.formId;
     this.email = opts.email;
@@ -67,8 +68,13 @@ export class OdkCentralSource implements SubmissionSource {
     first.searchParams.set('$top', String(this.pageSize));
 
     const now = new Date();
+    const seen = new Set<string>();
     let url: string | null = first.toString();
     while (url) {
+      if (seen.has(url) || seen.size >= 10_000) {
+        throw new SourceError('odk pagination repeated a link or exceeded 10000 pages');
+      }
+      seen.add(url);
       const page = await this.fetchPage(url);
       for (const record of page.value) {
         const rawId = record.__id;
@@ -76,10 +82,10 @@ export class OdkCentralSource implements SubmissionSource {
         yield {
           id: rawId,
           submittedAt: parseSubmissionTime(submissionDate, now),
-          fields: record,
+          fields: flattenFields(record),
         };
       }
-      url = page['@odata.nextLink'] ?? null;
+      url = page['@odata.nextLink'] ? new URL(page['@odata.nextLink'], url).toString() : null;
     }
   }
 
@@ -93,6 +99,7 @@ export class OdkCentralSource implements SubmissionSource {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ email: this.email, password: this.password }),
+        redirect: 'manual',
         signal,
       });
     } catch (err) {
@@ -133,6 +140,7 @@ export class OdkCentralSource implements SubmissionSource {
           Authorization: `Bearer ${this.sessionToken}`, 
           Accept: 'application/json',
         },
+        redirect: 'manual',
         signal,
       });
     } catch (err) {

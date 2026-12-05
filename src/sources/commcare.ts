@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Submission } from '@harambee-aid/core';
 import { SourceError, parseSubmissionTime, type SubmissionSource } from './source.js';
+import { flattenFields, secureSourceOrigin } from './remote.js';
 
 export interface CommCareSourceOptions {
   server: string;
@@ -23,20 +24,6 @@ const pageSchema = z.object({
   objects: z.array(z.record(z.string(), z.unknown())),
 });
 
-function flattenFields(record: Record<string, unknown>): Record<string, unknown> {
-  const fields: Record<string, unknown> = Object.assign(Object.create(null), record);
-  function visit(value: unknown, path: string): void {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return;
-    for (const [key, child] of Object.entries(value)) {
-      const childPath = `${path}/${key}`;
-      if (!Object.hasOwn(fields, childPath)) fields[childPath] = child;
-      visit(child, childPath);
-    }
-  }
-  for (const [key, value] of Object.entries(record)) visit(value, key);
-  return fields;
-}
-
 export class CommCareSource implements SubmissionSource {
   private readonly origin: string;
   private readonly domain: string;
@@ -48,13 +35,7 @@ export class CommCareSource implements SubmissionSource {
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: CommCareSourceOptions) {
-    const server = new URL(opts.server);
-    if (server.protocol !== 'https:' && !(server.protocol === 'http:' &&
-      (server.hostname === 'localhost' || server.hostname.endsWith('.localhost') ||
-        server.hostname === '127.0.0.1' || server.hostname === '[::1]'))) {
-      throw new SourceError('commcare requires HTTPS except on localhost');
-    }
-    this.origin = server.origin;
+    this.origin = secureSourceOrigin(opts.server, 'commcare');
     this.domain = opts.domain;
     this.appId = opts.appId;
     this.username = opts.username;

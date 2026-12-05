@@ -105,6 +105,8 @@ const source = new OdkCentralSource({
 for await (const s of source.read()) console.log(s.id);
 ```
 
+The ODK source is tested against responses based on the documented API, not a live server.
+
 ## CommCare
 
 `CommCareSource` reads submissions from CommCare HQ's API:
