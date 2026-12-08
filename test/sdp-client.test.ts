@@ -349,6 +349,11 @@ describe('status unions', () => {
     ]);
   });
 
+  it('freezes the published lists so a caller cannot change what a guard says', () => {
+    expect(Object.isFrozen(SDP_PAYMENT_STATUSES)).toBe(true);
+    expect(Object.isFrozen(SDP_DISBURSEMENT_STATUSES)).toBe(true);
+  });
+
   it('narrows the query filter to the payment union', () => {
     expectTypeOf<PaymentQuery['status']>().toEqualTypeOf<SdpPaymentStatus | undefined>();
   });

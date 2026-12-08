@@ -4,7 +4,7 @@ import { z } from 'zod';
  * The statuses the SDP assigns to a payment. Exported as a list as well as a
  * type so a value from an untyped source can be checked before it is used.
  */
-export const SDP_PAYMENT_STATUSES = [
+export const SDP_PAYMENT_STATUSES = Object.freeze([
   'DRAFT',
   'READY',
   'PENDING',
@@ -12,19 +12,19 @@ export const SDP_PAYMENT_STATUSES = [
   'SUCCESS',
   'FAILED',
   'CANCELED',
-] as const;
+] as const);
 
 export type SdpPaymentStatus = (typeof SDP_PAYMENT_STATUSES)[number];
 
 /** The statuses the SDP assigns to a disbursement. */
-export const SDP_DISBURSEMENT_STATUSES = [
+export const SDP_DISBURSEMENT_STATUSES = Object.freeze([
   'DRAFT',
   'READY',
   'STARTED',
   'PAUSED',
   'COMPLETED',
   'CANCELED',
-] as const;
+] as const);
 
 export type SdpDisbursementStatus = (typeof SDP_DISBURSEMENT_STATUSES)[number];
 
@@ -32,19 +32,24 @@ export type SdpDisbursementStatus = (typeof SDP_DISBURSEMENT_STATUSES)[number];
  * A status this version of the client does not know. A newer SDP can add one at
  * any time, so responses keep the value verbatim instead of failing to parse.
  */
-export type SdpUnknownStatus = string & {};
+export type SdpUnknownStatus = string & { readonly __sdpUnknownStatus?: never };
 
 export type SdpPaymentStatusValue = SdpPaymentStatus | SdpUnknownStatus;
 export type SdpDisbursementStatusValue = SdpDisbursementStatus | SdpUnknownStatus;
 
+// the guards read their own snapshot, so they keep answering correctly even if
+// a caller reaches past the readonly type and edits the exported array
+const paymentStatuses: ReadonlySet<string> = new Set(SDP_PAYMENT_STATUSES);
+const disbursementStatuses: ReadonlySet<string> = new Set(SDP_DISBURSEMENT_STATUSES);
+
 /** True when the platform documents this payment status. */
 export function isSdpPaymentStatus(value: string): value is SdpPaymentStatus {
-  return (SDP_PAYMENT_STATUSES as readonly string[]).includes(value);
+  return paymentStatuses.has(value);
 }
 
 /** True when the platform documents this disbursement status. */
 export function isSdpDisbursementStatus(value: string): value is SdpDisbursementStatus {
-  return (SDP_DISBURSEMENT_STATUSES as readonly string[]).includes(value);
+  return disbursementStatuses.has(value);
 }
 
 export interface SdpClientOptions {
