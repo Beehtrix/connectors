@@ -211,13 +211,11 @@ describe('staging only', () => {
     const forbidden = methods.filter((m) =>
       /^(start|approve|pause|resume|release|cancel|pay|retry)/i.test(m),
     );
-    if (forbidden.length > 0) {
-      throw new Error(
-        `SdpClient must never move money, but it now exposes: ${forbidden.join(', ')}. ` +
-          'Read the "What this client will never do" section of the README before adding it.',
-      );
-    }
-    expect(forbidden).toEqual([]);
+    expect(
+      forbidden,
+      `SdpClient must never move money, but it now exposes: ${forbidden.join(', ')}. ` +
+        'Read the "What this client will never do" section of the README before adding it.',
+    ).toEqual([]);
   });
 });
 
