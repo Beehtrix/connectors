@@ -24,3 +24,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # The examples import the built package, so they run after the build.
+      - run: node examples/csv-to-instructions.mjs
